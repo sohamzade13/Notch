@@ -116,7 +116,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
   async function read() {
     // Only the last eight weeks, however long you've used Notch.
     const from = key(addDays(mondayOf(new Date()), -49));
-    const todos = 'lists?select=id,name,color,place,finished_at,items(id,name,place,done_at)&finished_at=';
+    const todos = 'lists?select=id,name,color,place,finished_at,note,items(id,name,place,done_at)&finished_at=';
     const [rows, [mine], open, finished] = await Promise.all([
       table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`),
       table('GET', 'profiles?select=name,quote'),
@@ -195,7 +195,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
     addList(name) {
       const used = [0, 0, 0, 0, 0, 0];
       for (const l of lists) if (!l.finished_at) used[l.color]++;
-      const l = { id: crypto.randomUUID(), name, color: used.indexOf(Math.min(...used)), place: last(lists), finished_at: null };
+      const l = { id: crypto.randomUUID(), name, color: used.indexOf(Math.min(...used)), place: last(lists), finished_at: null, note: '' };
       lists.push({ ...l, items: [] });
       save(`add ${l.id}`, () => table('POST', 'lists', l), true);
       return l.id;

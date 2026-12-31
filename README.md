@@ -34,6 +34,7 @@ Each version is a full copy of the code, kept as a branch with that name.
 |---|---|
 | `version-1` | Streaks, targets, quotes and share links |
 | `version-2` | The same, plus the To-dos tab |
+| `version-3` | The same, plus your quote and a note on each list in To-dos, and dragging with a mouse |
 
 To go back, put that branch's code on `main`, which is the one the app runs from. Your streaks and to-dos stay in the database either way.
 

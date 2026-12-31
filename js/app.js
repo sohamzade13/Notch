@@ -1,7 +1,7 @@
 // The screens: Today, one activity, Share my week, and signing in. The To-dos tab is in todos.js.
 import { DAYS, addDays, count, dayIndex, dayNumber, days, has, key, mondayOf, summary } from './logic.js';
-import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js?v=2'; // the number makes browsers fetch the new file
-import { forgetTodos, saveOpenEdit, setTodos, showTodos, startTodos, todosBusy } from './todos.js';
+import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js?v=3'; // the number makes browsers fetch the new file
+import { forgetTodos, saveOpenEdit, setTodos, showTodos, startTodos, todosBusy } from './todos.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -37,17 +37,17 @@ function dayRow(s, tappable) {
 
 const colorOfTheDay = () => `c${dayNumber(new Date()) % 6}`; // for the opening page and the top of Today
 const quote = () => me?.quote || 'Welcome to Notch'; // until you write your own
-const greeting = () => (me?.name ? `Hi ${me.name}, here is your week` : 'Hello, beautiful unnamed person. Here is your week');
+const greeting = (what = 'here is your week') => (me?.name ? `Hi ${me.name}, ${what}` : `Hello, beautiful unnamed person. ${what[0].toUpperCase()}${what.slice(1)}`);
 
-// Your quote and greeting at the top of Today, or the form that changes them.
-function hello() {
+// Your quote and greeting at the top of both tabs, or the form that changes them.
+function hello(what) {
   if (editing) return `<form id="me" class="hello ${colorOfTheDay()}"><label for="quote">Your quote</label>
       <textarea id="quote" rows="2" maxlength="100" placeholder="I am a CEO in training">${esc(editing.quote)}</textarea>
       <label for="my-name">Your name</label><input id="my-name" maxlength="30" autocomplete="given-name" value="${esc(editing.name)}">
       <div><button class="main dark">Save</button><button type="button" class="quiet" data-do="keep">Cancel</button></div></form>`;
   return `<section class="hello ${colorOfTheDay()}"><div><h2>${esc(quote())}</h2>
       <button id="edit-me" data-do="edit" aria-label="Edit your quote and name">${PENCIL}Edit</button></div>
-    <p>${esc(greeting())}</p></section>`;
+    <p>${esc(greeting(what))}</p></section>`;
 }
 
 // The full page with your quote that opens Notch, then slides away. Tap to skip it.
@@ -200,7 +200,7 @@ function render() {
   $('tabs').hidden = !onTodos && route().screen !== 'today';
   $(onTodos ? 'tab-streaks' : 'tab-todos').removeAttribute('aria-current');
   $(onTodos ? 'tab-todos' : 'tab-streaks').setAttribute('aria-current', 'page');
-  if (onTodos) { $('title').textContent = 'Notch'; $('back').innerHTML = ''; if (todosBusy()) missed = true; else { missed = false; showTodos(); } return; }
+  if (onTodos) { $('title').textContent = 'Notch'; $('back').innerHTML = ''; if (todosBusy() || document.activeElement?.matches('#quote, #my-name')) missed = true; else { missed = false; showTodos(); } return; }
   const active = document.activeElement;
   // Never redraw under someone who is typing or mid-tap. Catch up when they finish.
   if (pressing || drag || active?.matches('#note, #new-name, #rename, #quote, #my-name')) { missed = true; return; }
@@ -327,7 +327,7 @@ function sendNote() {
 }
 
 const actions = {
-  edit: () => { editing = { quote: '', name: '', ...me }; render(); $('quote').focus(); $('quote').setSelectionRange(999, 999); },
+  edit: () => { saveOpenEdit(); editing = { quote: '', name: '', ...me }; render(); $('quote').focus(); $('quote').setSelectionRange(999, 999); },
   skip: () => { store.editMe({ name: me.name, quote: '' }); editing = null; render(); },
   keep: () => { editing = null; render(); },
   rename: () => { renaming = route().activity.id; render(); $('rename').focus(); $('rename').select(); },
@@ -438,7 +438,7 @@ function signedOut() {
   render();
 }
 
-startTodos(celebrate);
+startTodos(celebrate, () => hello('here are your to-dos'));
 $('intro').addEventListener('click', endIntro);
 $('reward').addEventListener('click', endReward);
 

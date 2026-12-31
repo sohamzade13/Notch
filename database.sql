@@ -40,6 +40,7 @@ create table public.lists (
   name text not null check (char_length(name) between 1 and 40),
   color smallint not null default 0 check (color between 0 and 5),
   place double precision not null default extract(epoch from now()),
+  note text not null default '' check (char_length(note) <= 140), -- shown under the list's name
   finished_at timestamptz,                     -- empty until the last mini item is ticked
   created_at timestamptz not null default now(),
   unique (id, user_id)

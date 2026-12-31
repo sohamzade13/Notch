@@ -214,12 +214,12 @@ body:has(#tabs:not([hidden])) main { padding-bottom: 68px; }
 /* ---- New: To-dos ---- */
 /* Moving: the one you hold lifts up and its neighbours jiggle. */
 .items { position: relative; }
-.lists input { -webkit-user-select: auto; user-select: auto; }
+.lists input, .lists textarea { -webkit-user-select: auto; user-select: auto; }
 .moving > .row, .moving > .list { background: #fff; animation: jiggle .16s infinite alternate ease-in-out; }
 .moving > :nth-child(even) { animation-direction: alternate-reverse; }
 .moving > .lifted { position: relative; z-index: 3; animation: none; border-radius: 16px; box-shadow: 0 10px 26px #20242e4d; cursor: grabbing; }
 .cards.moving { align-content: start; }
-.cards.moving .meter, .cards.moving .items, .cards.moving .mini, .cards.moving .message, .cards.moving .pencil { display: none; }
+.cards.moving .meter, .cards.moving .items, .cards.moving .mini, .cards.moving .message, .cards.moving .pencil, .cards.moving .why, .cards.moving .more, .cards.moving .about { display: none; }
 .cards.moving .list { padding-top: 12px; padding-bottom: 14px; gap: 0; }
 .cards.moving .big { font-size: 19px; font-weight: 500; color: #5b6170; }
 .moving > .list.lifted { border-radius: 24px; }
@@ -244,8 +244,8 @@ body:has(#tabs:not([hidden])) main { padding-bottom: 68px; }
 .item.on b { color: #5b6170; background-size: 100% 2px; }
 @keyframes bump { from { scale: .5; } }
 .mini, .new div { display: flex; gap: 10px; align-items: center; }
-.lists input { flex: 1; width: 100%; height: 48px; padding: 0 14px; border: 2px solid #8a91a0; border-radius: 16px; background: #fff; }
-.lists input::placeholder { color: #5b6170; opacity: 1; }
+.lists input, .lists textarea { flex: 1; width: 100%; height: 48px; padding: 0 14px; border: 2px solid #8a91a0; border-radius: 16px; background: #fff; }
+.lists input::placeholder, .lists textarea::placeholder { color: #5b6170; opacity: 1; }
 .mini button { height: 48px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--tint); font-weight: 700; }
 .new { padding: 22px 20px 26px; }
 .new label { display: block; margin-bottom: 12px; font-size: 22px; font-weight: 700; }
@@ -257,10 +257,13 @@ body:has(#tabs:not([hidden])) main { padding-bottom: 68px; }
 .list .name .pencil { margin-right: -8px; }
 .list .name .pencil svg { width: 22px; height: 22px; }
 /* A list always shows its pencil. A mini item opens with a press and hold, or with a pencil where your mouse points. */
-.row > .pencil, .hint .mouse { display: none; }
+.row > .pencil, .grip, .hint .mouse { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .row > .pencil { display: grid; opacity: 0; }
-  .row:hover > .pencil, .pencil:focus-visible, .item:focus-visible + .pencil { opacity: 1; }
+  .row > .pencil, .grip { display: grid; opacity: 0; }
+  .row > .pencil { width: 36px; }
+  .grip { flex: none; width: 32px; height: 44px; place-items: center; color: #5b6170; cursor: grab; }
+  .grip svg { stroke-width: 3.6; }
+  .row:hover > .pencil, .row:hover > .grip, .pencil:focus-visible, .item:focus-visible + .pencil { opacity: 1; }
   .row:hover { border-radius: 16px; background: #f4f6f9; }
   .hint .mouse { display: inline; }
   .hint .touch { display: none; }
@@ -269,6 +272,14 @@ body:has(#tabs:not([hidden])) main { padding-bottom: 68px; }
 .items .fix { padding-left: 8px; }
 .items .fix .pencil { margin-left: -8px; }
 .fix input { border-color: #20242e; }
+/* A list's note, under its name */
+.why { width: 100%; padding: 12px 16px; border-radius: 16px; background: var(--tint); font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; white-space: pre-line; }
+.list .more { align-self: flex-start; min-height: 36px; margin: -8px 0 0; padding: 0; }
+.about { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 10px; }
+.about label { margin-top: 6px; font-weight: 700; }
+.about input { flex: none; }
+.lists .about textarea { padding: 10px 14px; height: auto; min-height: 76px; resize: none; field-sizing: content; }
+.about .main { margin-top: 10px; }
 .save { flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: #20242e; color: #fff; font-weight: 700; }
 .done .meter .badge circle { fill: var(--main); }
 .done .meter .badge path { stroke: var(--on); }
