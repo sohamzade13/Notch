@@ -8,9 +8,10 @@ create table public.activities (
   name text not null check (char_length(name) between 1 and 28),
   target smallint not null default 3 check (target between 1 and 7), -- days a week
   note text not null default '' check (char_length(note) <= 140),    -- note to self
-  color smallint not null default 0 check (color between 0 and 2),   -- blue, yellow, teal
+  color smallint not null default 0 check (color between 0 and 5),   -- blue, yellow, teal, purple, coral, pink
   started date not null default current_date,
   created_at timestamptz not null default now(),
+  place double precision not null default extract(epoch from now()), -- order on Today: lowest first, new ones last
   share_id uuid unique,                        -- the code in your share link; empty means not shared
   share_note boolean not null default false,   -- whether the link also shows your note
   unique (id, user_id)

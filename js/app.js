@@ -5,12 +5,13 @@ import { emailLink, finishSignIn, githubLink, openStore, sharedWeek, signOut, si
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const icon = (path) => `<svg viewBox="0 0 22 22" aria-hidden="true"><path d="${path}"/></svg>`;
-const TICK = icon('M5 12l4 4 8-10'), NEXT = icon('M8 4l7 7-7 7'), BACK = icon('M14 4l-7 7 7 7');
+const TICK = icon('M5 12l4 4 8-10'), NEXT = icon('M8 4l7 7-7 7'), BACK = icon('M14 4l-7 7 7 7'), PENCIL = icon('M4 18l1-4L15 4l3 3L8 17z');
 
 const visiting = new URLSearchParams(location.search).get('s');
 let activities = null, store = null;
 let draft = '', email = '', sentTo = '', copied = false, askDelete = false;
 let noteTimer = 0, lifted = 0, unsentNote = null, missed = false, pressing = false, adding = false;
+let renaming = null, arranging = false, hold = 0, held = null, drag = null;
 
 // The part after # in the address says which screen is open, so the back button works.
 function route() {
@@ -34,8 +35,8 @@ function dayRow(s, tappable) {
 function todayScreen(now) {
   const cards = activities.map((a) => {
     const s = summary(a, now), part = (n) => `${(n / 7) * 100}%`;
-    return `<section class="card c${a.color}">
-      <a class="name" id="open-${a.id}" href="#activity-${a.id}"><h2>${esc(a.name)}</h2><span>Details ${NEXT}</span></a>
+    return `<section class="card c${a.color}" data-id="${a.id}">
+      <a class="name" id="open-${a.id}" href="#activity-${a.id}" draggable="false"><h2>${esc(a.name)}</h2><span>Details ${NEXT}</span></a>
       <div><p class="big">${days(s.done)} done</p><p class="message">${s.message}</p></div>
       <div class="meter" role="img" aria-label="${days(s.done)} done, target ${s.target}">
         <i class="goal" style="width:${part(s.target)}"></i><i class="extra" style="width:${part(s.done)}"></i><i class="fill" style="width:${part(Math.min(s.done, s.target))}"></i>
@@ -47,7 +48,8 @@ function todayScreen(now) {
   const first = `<section class="empty"><h2>What do you want to do more often?</h2>
     <p>Add one thing below, or start with one of these.</p>
     <div class="ideas">${['Slept 8 hours', 'Worked out', 'Read a book'].map((t) => `<button data-do="idea" data-name="${t}">${t}</button>`).join('')}</div></section>`;
-  return `<div class="home">${activities.length ? `<div class="cards">${cards}</div>` : first}
+  return `<div class="home ${arranging ? 'arranging' : ''}">${activities.length ? `<div class="cards">${cards}</div>` : first}
+    ${activities.length > 1 ? '<button id="arrange" class="quiet" data-do="arrange">Hold an activity to reorder</button><button id="arranged" class="main dark" data-do="arranged">Done</button>' : ''}
     <form id="add"><label for="new-name" class="hidden">New activity to track</label>
       <input id="new-name" maxlength="28" autocomplete="off" placeholder="Track something new" value="${esc(draft)}">
       <button ${adding ? 'disabled' : ''}>${adding ? 'Adding' : 'Add'}</button></form>
@@ -117,10 +119,13 @@ function render() {
   if (!activities) return;
   const active = document.activeElement;
   // Never redraw under someone who is typing or mid-tap. Catch up when they finish.
-  if (pressing || (active?.matches('#note, #new-name') && $('screen').contains(active))) { missed = true; return; }
+  if (pressing || drag || active?.matches('#note, #new-name, #rename')) { missed = true; return; }
   missed = false;
   const now = new Date(), { screen, activity } = route(), focused = active?.id;
-  $('title').textContent = screen === 'today' ? 'Notch' : screen === 'share' ? 'Share my week' : activity.name;
+  if (screen === 'activity') $('title').innerHTML = renaming === activity.id
+    ? `<form id="new-title"><input id="rename" aria-label="Activity name" maxlength="28" autocomplete="off" enterkeyhint="done" value="${esc(activity.name)}"></form>`
+    : `<button id="rename-it" data-do="rename" aria-label="Rename ${esc(activity.name)}"><span>${esc(activity.name)}</span>${PENCIL}</button>`;
+  else $('title').textContent = screen === 'today' ? 'Notch' : 'Share my week';
   const back = screen === 'share' ? `#activity-${activity.id}` : '#today';
   $('back').innerHTML = screen === 'today' ? '' : `<a href="${back}" aria-label="Back">${BACK}</a>`;
   $('screen').innerHTML = screen === 'today' ? todayScreen(now) : screen === 'share' ? shareScreen(activity, now) : activityScreen(activity, now);
@@ -144,6 +149,91 @@ async function add(name) {
   render();
 }
 
+// ---- Reordering: hold a card until the cards shrink and jiggle, then drag ----
+
+const cardsOnScreen = () => [...document.querySelectorAll('.card')];
+
+function arrange(on) {
+  arranging = on;
+  document.querySelector('.home')?.classList.toggle('arranging', on);
+}
+
+function pickUp(card, x, y, pointer) {
+  const cards = cardsOnScreen(), from = cards.indexOf(card);
+  const slots = cards.map((c) => ({ x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2 }));
+  const box = card.parentElement.getBoundingClientRect(), within = (n, size) => Math.min(size / 2, Math.max(-size / 2, n));
+  drag = { card, cards, slots, from, to: from, x, y, pointer, startY: y,
+    gripX: within(x - box.left - slots[from].x, card.offsetWidth), gripY: within(y - box.top - slots[from].y, card.offsetHeight) };
+  card.classList.add('lifted');
+  follow();
+}
+
+// Runs on every frame of a drag: the card stays under the finger and the others make room.
+function follow() {
+  if (!drag) return;
+  const { card, cards, slots, from } = drag, edge = 90;
+  if (Math.abs(drag.y - drag.startY) > 10) scrollBy(0, drag.y < edge ? -8 : drag.y > innerHeight - edge ? 8 : 0);
+  const box = card.parentElement.getBoundingClientRect();
+  const x = drag.x - box.left - drag.gripX, y = drag.y - box.top - drag.gripY;
+  const far = slots.map((s) => Math.hypot(s.x - x, s.y - y));
+  const to = drag.to = far.indexOf(Math.min(...far));
+  cards.forEach((c, i) => {
+    const slot = slots[i > from && i <= to ? i - 1 : i < from && i >= to ? i + 1 : i];
+    c.style.translate = i === from ? `${x - slots[i].x}px ${y - slots[i].y}px` : `${slot.x - slots[i].x}px ${slot.y - slots[i].y}px`;
+  });
+  requestAnimationFrame(follow);
+}
+
+function putDown(keep) {
+  clearTimeout(hold);
+  held = null;
+  if (!drag) return;
+  const { card, cards, from, to } = drag;
+  drag = null;
+  card.classList.remove('lifted');
+  for (const c of cards) c.style.translate = '';
+  if (!keep || from === to) return;
+  cards.splice(to, 0, ...cards.splice(from, 1));
+  card.parentElement.append(...cards);
+  store.move(activities.find((a) => a.id === card.dataset.id), to);
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.card');
+  if (!card || drag || !e.isPrimary || e.button || activities.length < 2) return;
+  if (arranging) return pickUp(card, e.clientX, e.clientY, e.pointerId);
+  held = { x: e.clientX, y: e.clientY };
+  hold = setTimeout(() => {
+    document.activeElement?.blur();
+    navigator.vibrate?.(15);
+    arrange(true);
+    const now = card.getBoundingClientRect();
+    scrollBy(0, now.top + now.height / 2 - e.clientY); // keep the shrunken card near the finger
+    pickUp(card, held.x, held.y, e.pointerId);
+  }, 450);
+});
+document.addEventListener('pointermove', (e) => {
+  if (drag?.pointer === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; }
+  else if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) putDown(false); // that's a scroll, not a hold
+});
+document.addEventListener('pointerup', (e) => { if (!drag || drag.pointer === e.pointerId) putDown(true); });
+document.addEventListener('pointercancel', (e) => { if (!drag || drag.pointer === e.pointerId) putDown(false); });
+document.addEventListener('touchmove', (e) => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false }); // no scrolling mid-drag
+document.addEventListener('contextmenu', (e) => { if (held || drag) e.preventDefault(); }); // no long-press menu
+document.addEventListener('click', (e) => { // while the cards jiggle, taps on them do nothing
+  if (arranging && e.target.closest('.card')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && renaming) { renaming = null; e.target.blur(); }
+  if (!arranging) return;
+  if (e.key === 'Escape') { putDown(false); arrange(false); }
+  const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key], card = e.target.closest('.card');
+  if (!by || !card || drag) return;
+  e.preventDefault();
+  const from = activities.findIndex((a) => a.id === card.dataset.id), to = from + by;
+  if (activities[to]) store.move(activities[from], to);
+});
+
 function sendNote() {
   clearTimeout(noteTimer);
   const note = unsentNote;
@@ -153,6 +243,9 @@ function sendNote() {
 }
 
 const actions = {
+  rename: () => { renaming = route().activity.id; render(); $('rename').focus(); $('rename').select(); },
+  arrange: () => { arrange(true); cardsOnScreen()[0].querySelector('.name').focus({ preventScroll: true }); },
+  arranged: () => arrange(false),
   today: (el) => toggle(activities.find((a) => a.id === el.dataset.id), dayIndex(new Date())),
   day: (el) => toggle(route().activity, Number(el.dataset.day)),
   target: (el) => { const a = route().activity; store.edit(a, { target: Math.min(7, Math.max(1, a.target + Number(el.dataset.by))) }); },
@@ -190,7 +283,8 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (e.target.id === 'add') add($('new-name').value); else signIn();
+  if (e.target.id === 'new-title') $('rename').blur(); // leaving the box saves it
+  else if (e.target.id === 'add') add($('new-name').value); else signIn();
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'new-name') draft = e.target.value;
@@ -204,13 +298,20 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => { if (e.target.id === 'show-note') store.edit(route().activity, { share_note: e.target.checked }); });
 document.addEventListener('focusout', (e) => {
   // Wait a moment, so a tap on a button lands before the screen is redrawn.
-  setTimeout(() => { sendNote(); if (missed) render(); }, 100);
+  const id = e.target.id === 'rename' && renaming, name = e.target.value?.trim();
+  if (e.target.id === 'rename') { renaming = null; missed = true; }
+  setTimeout(() => {
+    sendNote();
+    const activity = id && name && activities?.find((a) => a.id === id);
+    if (activity && activity.name !== name) store.edit(activity, { name });
+    if (missed) render();
+  }, 100);
 });
 document.addEventListener('pointerdown', () => { clearTimeout(lifted); pressing = true; });
 for (const end of ['pointerup', 'pointercancel']) {
   document.addEventListener(end, () => { lifted = setTimeout(() => { pressing = false; if (missed) render(); }, 100); });
 }
-addEventListener('hashchange', () => { sendNote(); copied = askDelete = false; document.activeElement?.blur(); render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { sendNote(); putDown(false); arranging = copied = askDelete = false; document.activeElement?.blur(); render(); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return sendNote();
   render(); // a new day may have started
   store?.refresh(); // and you may have ticked something on your other device
@@ -228,7 +329,9 @@ async function signIn() {
 }
 
 function signedOut() {
+  putDown(false);
   activities = store = null;
+  arranging = false;
   sentTo = '';
   history.replaceState(null, '', location.pathname);
   render();

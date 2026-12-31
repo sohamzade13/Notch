@@ -101,7 +101,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
   async function read() {
     // Only the last eight weeks, however long you've used Notch.
     const from = key(addDays(mondayOf(new Date()), -49));
-    const rows = await table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=created_at`);
+    const rows = await table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`);
     return rows.map(({ ticks, started, ...a }) => ({ ...a, since: key(mondayOf(dateOf(started))), weeks: toWeeks(ticks.map((t) => t.day)) }));
   }
 
@@ -155,8 +155,17 @@ export function openStore({ onData, onProblem, onSignedOut }) {
         ? table('POST', 'ticks', { activity_id: a.id, day }, 'resolution=ignore-duplicates')
         : table('DELETE', `ticks?activity_id=eq.${a.id}&day=eq.${day}`)));
     },
+    // Moving one activity saves one number: halfway between its new neighbours.
+    move(a, to) {
+      list = list.filter((x) => x !== a);
+      list.splice(to, 0, a);
+      const above = list[to - 1]?.place ?? -Infinity, below = list[to + 1]?.place ?? Infinity;
+      const place = to === 0 ? below - 1 : to === list.length - 1 ? above + 1 : (above + below) / 2;
+      if (place > above && place < below) edit(a, { place });
+      else list.forEach((x, i) => edit(x, { place: i })); // no room left between them, so number them afresh
+    },
     async add(name) {
-      const used = [0, 0, 0];
+      const used = [0, 0, 0, 0, 0, 0]; // six colours: pick the one you've used least
       for (const a of list) used[a.color]++;
       const id = crypto.randomUUID();
       try {
