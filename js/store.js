@@ -118,7 +118,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
     const from = key(addDays(mondayOf(new Date()), -49));
     const [rows, [mine]] = await Promise.all([table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`), table('GET', 'profiles?select=name,quote')]);
     const found = rows.map(({ ticks, started, ...a }) => ({ ...a, since: key(mondayOf(dateOf(started))), weeks: toWeeks(ticks.map((t) => t.day)) }));
-    return { found, mine: { name: mine?.name || whoAmI().name, quote: mine?.quote || '' } };
+    return { found, mine: { name: mine?.name || whoAmI().name, quote: mine?.quote || '', fresh: !mine } }; // fresh: hasn't seen the welcome page yet
   }
 
   function refresh() {
@@ -178,7 +178,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
         : table('DELETE', `ticks?activity_id=eq.${a.id}&day=eq.${day}`)));
     },
     editMe(change) {
-      setMe({ ...me, ...change });
+      setMe({ ...me, ...change, fresh: false });
       save('me', () => table('POST', 'profiles', { user_id: whoAmI().id, ...change }, 'resolution=merge-duplicates'));
     },
     // Moving one activity saves one number: halfway between its new neighbours.

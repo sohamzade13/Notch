@@ -1,5 +1,5 @@
 // The screens: Today, one activity, Share my week, and signing in.
-import { DAYS, addDays, dayIndex, dayNumber, days, has, key, mondayOf, summary } from './logic.js';
+import { DAYS, addDays, count, dayIndex, dayNumber, days, has, key, mondayOf, summary } from './logic.js';
 import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,7 @@ let activities = null, store = null, me = null;
 let draft = '', email = '', sentTo = '', copied = false, askDelete = false;
 let noteTimer = 0, lifted = 0, unsentNote = null, missed = false, pressing = false, adding = false;
 let renaming = null, arranging = false, hold = 0, held = null, drag = null;
-let editing = null, introTimer = 0, introSeen = false, leftAt = 0;
+let editing = null, introTimer = 0, rewardTimer = 0, introSeen = false, leftAt = 0;
 
 // The part after # in the address says which screen is open, so the back button works.
 function route() {
@@ -54,7 +54,7 @@ function intro() {
   const page = $('intro'), changed = page.dataset.quote !== me.quote;
   if (!page.hidden && !changed) return;
   page.dataset.quote = me.quote;
-  page.className = colorOfTheDay();
+  page.className = `page ${colorOfTheDay()}`;
   page.innerHTML = `<h2>${esc(me.quote)}</h2><p>${esc(greeting())}</p>`;
   page.hidden = false;
   clearTimeout(introTimer);
@@ -65,6 +65,39 @@ function endIntro() {
   clearTimeout(introTimer);
   $('intro').classList.add('leaving');
   introTimer = setTimeout(() => { $('intro').hidden = true; }, 600);
+}
+
+// The reward for hitting a target: the grey flame shakes, then bursts into fire. Tap to close it.
+function celebrate(a) {
+  const page = $('reward');
+  const bits = Array.from({ length: 48 }, (_, i) => {
+    const angle = i * 2.4, reach = 12 + (i * 37) % 48; // spread evenly all the way round
+    return `<i class="c${i % 6}" style="--x:${(Math.cos(angle) * reach).toFixed(1)}vmax;--y:${(Math.sin(angle) * reach).toFixed(1)}vmax;--turn:${i * 97 % 720}deg"></i>`;
+  }).join('');
+  page.className = `page c${a.color}`;
+  page.innerHTML = `<div class="unlock"><b></b>${bits}<svg class="flame" viewBox="0 0 24 28" aria-hidden="true">${FLAME}</svg></div>
+    <h2>Well done!</h2><p>You hit your target for ${esc(a.name)}: ${days(a.target)} this week.</p>`;
+  page.hidden = false;
+  navigator.vibrate?.([40, 60, 40, 60, 40, 400, 120]);
+  clearTimeout(rewardTimer);
+  rewardTimer = setTimeout(endReward, 5000);
+}
+
+function endReward() {
+  clearTimeout(rewardTimer);
+  $('reward').classList.add('leaving');
+  rewardTimer = setTimeout(() => { $('reward').hidden = true; }, 600);
+}
+
+// Shown once, after the first sign-in.
+function welcomeScreen() {
+  editing ||= { name: me.name, quote: '' };
+  return `<form id="me" class="welcome"><h2>Welcome to Notch</h2>
+    <label for="my-name">What should we call you?</label><input id="my-name" maxlength="30" autocomplete="given-name" value="${esc(editing.name)}">
+    <label for="quote">What do you want to remind yourself every day?</label>
+    <textarea id="quote" rows="2" maxlength="100" placeholder="I am a CEO in training">${esc(editing.quote)}</textarea>
+    <p>You’ll see this each time you open Notch. You can change it whenever you like.</p>
+    <div><button class="main dark">Start</button><button type="button" class="quiet" data-do="skip">Skip</button></div></form>`;
 }
 
 function todayScreen(now) {
@@ -153,6 +186,13 @@ function render() {
     return;
   }
   if (!activities) return;
+  if (me?.fresh) {
+    if (document.activeElement?.closest('#me')) return;
+    $('title').textContent = 'Notch';
+    $('back').innerHTML = '';
+    $('screen').innerHTML = welcomeScreen();
+    return;
+  }
   const active = document.activeElement;
   // Never redraw under someone who is typing or mid-tap. Catch up when they finish.
   if (pressing || drag || active?.matches('#note, #new-name, #rename, #quote, #my-name')) { missed = true; return; }
@@ -169,8 +209,9 @@ function render() {
 }
 
 function toggle(activity, day) {
-  const monday = mondayOf(new Date());
-  store.tick(activity, addDays(monday, day), !has(activity.weeks[key(monday)] || 0, day));
+  const monday = mondayOf(new Date()), done = !has(activity.weeks[key(monday)] || 0, day);
+  store.tick(activity, addDays(monday, day), done);
+  if (done && count(activity.weeks[key(monday)]) === activity.target) celebrate(activity);
 }
 
 async function add(name) {
@@ -278,6 +319,7 @@ function sendNote() {
 
 const actions = {
   edit: () => { editing = { quote: '', name: '', ...me }; render(); $('quote').focus(); $('quote').setSelectionRange(999, 999); },
+  skip: () => { store.editMe({ name: me.name, quote: '' }); editing = null; render(); },
   keep: () => { editing = null; render(); },
   rename: () => { renaming = route().activity.id; render(); $('rename').focus(); $('rename').select(); },
   arrange: () => { arrange(true); cardsOnScreen()[0].querySelector('.name').focus({ preventScroll: true }); },
@@ -321,9 +363,11 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   if (e.target.id === 'me') {
     const tidy = (text) => text.trim().replace(/\s+/g, ' '), change = { quote: tidy(editing.quote), name: tidy(editing.name) };
+    const first = me.fresh;
     editing = null;
     document.activeElement?.blur();
     store.editMe(change);
+    if (first) { render(); intro(); }
   } else if (e.target.id === 'new-title') $('rename').blur(); // leaving the box saves it
   else if (e.target.id === 'add') add($('new-name').value); else signIn();
 });
@@ -376,7 +420,7 @@ function signedOut() {
   putDown(false);
   activities = store = me = editing = null;
   clearTimeout(introTimer);
-  $('intro').hidden = true;
+  $('intro').hidden = $('reward').hidden = true;
   introSeen = false;
   arranging = false;
   sentTo = '';
@@ -385,6 +429,7 @@ function signedOut() {
 }
 
 $('intro').addEventListener('click', endIntro);
+$('reward').addEventListener('click', endReward);
 
 function start() {
   me = rememberedMe();
