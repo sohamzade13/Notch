@@ -24,18 +24,22 @@ async function send(method, path, { body, token, prefer } = {}) {
 
 export const signedIn = () => Boolean(session());
 
+const back = () => encodeURIComponent(location.origin + location.pathname);
+
+export const githubLink = () => `${DATABASE_URL}/auth/v1/authorize?provider=github&redirect_to=${back()}`;
+
 export function emailLink(email) {
-  const back = encodeURIComponent(location.origin + location.pathname);
-  return send('POST', `/auth/v1/otp?redirect_to=${back}`, { body: { email, create_user: true } });
+  return send('POST', `/auth/v1/otp?redirect_to=${back()}`, { body: { email, create_user: true } });
 }
 
-// The link in the email brings you back here with your sign-in after the #.
+// GitHub and the link in the email both bring you back here with your sign-in after the #.
 export function finishSignIn() {
-  const back = new URLSearchParams(location.hash.slice(1));
-  if (!back.has('access_token') && !back.has('error')) return '';
+  const got = new URLSearchParams(location.hash.slice(1) || location.search);
+  if (!got.has('access_token') && !got.has('error')) return '';
   history.replaceState(null, '', location.pathname);
-  if (back.has('error')) return 'That sign-in link has expired or was already used. Ask for a new one.';
-  remember({ access_token: back.get('access_token'), refresh_token: back.get('refresh_token'), expires_in: Number(back.get('expires_in')) });
+  if (got.get('error_code') === 'otp_expired') return 'That sign-in link has expired or was already used. Ask for a new one.';
+  if (got.has('error')) return 'Signing in didn’t work. Try again.';
+  remember({ access_token: got.get('access_token'), refresh_token: got.get('refresh_token'), expires_in: Number(got.get('expires_in')) });
   return '';
 }
 

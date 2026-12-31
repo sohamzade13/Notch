@@ -1,6 +1,6 @@
 // The screens: Today, one activity, Share my week, and signing in.
 import { DAYS, addDays, dayIndex, days, has, key, mondayOf, summary } from './logic.js';
-import { emailLink, finishSignIn, openStore, sharedWeek, signOut, signedIn } from './store.js';
+import { emailLink, finishSignIn, githubLink, openStore, sharedWeek, signOut, signedIn } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -98,7 +98,9 @@ function signInScreen() {
   if (sentTo) return `<section class="empty"><h2>Check your email</h2>
     <p>We sent a sign-in link to ${esc(sentTo)}. Open it on this device.</p>
     <button class="quiet" data-do="again">Use a different email</button></section>`;
-  return `<section class="empty"><h2>Sign in to Notch</h2><p>We’ll email you a link. There’s no password.</p></section>
+  return `<section class="empty"><h2>Sign in to Notch</h2>
+    <a id="github" class="main" href="${esc(githubLink())}">Continue with GitHub</a>
+    <p>Or we’ll email you a link. There’s no password.</p></section>
     <form id="sign-in"><label for="email" class="hidden">Your email</label>
       <input id="email" type="email" autocomplete="email" required placeholder="Your email" value="${esc(email)}">
       <button ${adding ? 'disabled' : ''}>${adding ? 'Sending' : 'Email me a link'}</button></form>`;

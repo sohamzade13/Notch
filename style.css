@@ -58,6 +58,7 @@ main { flex: 1 0 auto; display: flex; flex-direction: column; }
 .ideas { display: flex; flex-wrap: wrap; gap: 10px; }
 .ideas button { min-height: 48px; padding: 0 18px; border: 2px solid #0f6be0; border-radius: 16px; background: #fff; color: #0f6be0; font-weight: 700; }
 
+#github { --lip: #0a4a9e; margin: 20px 0 24px; background: #0f6be0; color: #fff; }
 #sign-in { flex-wrap: wrap; }
 #sign-in input { flex: 1 1 100%; }
 #sign-in button { flex: 1; }
