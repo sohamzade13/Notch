@@ -1,6 +1,6 @@
 // The screens: Today, one activity, Share my week, and signing in.
 import { DAYS, addDays, dayIndex, days, has, key, mondayOf, summary } from './logic.js';
-import { emailLink, finishSignIn, githubLink, openStore, sharedWeek, signOut, signedIn } from './store.js';
+import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -8,10 +8,11 @@ const icon = (path) => `<svg viewBox="0 0 22 22" aria-hidden="true"><path d="${p
 const TICK = icon('M5 12l4 4 8-10'), NEXT = icon('M8 4l7 7-7 7'), BACK = icon('M14 4l-7 7 7 7'), PENCIL = icon('M4 18l1-4L15 4l3 3L8 17z');
 
 const visiting = new URLSearchParams(location.search).get('s');
-let activities = null, store = null;
+let activities = null, store = null, me = null;
 let draft = '', email = '', sentTo = '', copied = false, askDelete = false;
 let noteTimer = 0, lifted = 0, unsentNote = null, missed = false, pressing = false, adding = false;
 let renaming = null, arranging = false, hold = 0, held = null, drag = null;
+let editing = null, introTimer = 0, introSeen = false, leftAt = 0;
 
 // The part after # in the address says which screen is open, so the back button works.
 function route() {
@@ -32,6 +33,38 @@ function dayRow(s, tappable) {
   }).join('')}</div>`;
 }
 
+const greeting = () => (me?.name ? `Hi ${me.name}, here is your week` : 'Here is your week');
+
+// Your quote and greeting at the top of Today, or the form that changes them.
+function hello() {
+  if (editing) return `<form id="me" class="hello"><label for="quote">Your quote</label>
+      <textarea id="quote" rows="2" maxlength="100" placeholder="I am a CEO in training">${esc(editing.quote)}</textarea>
+      <label for="my-name">Your name</label><input id="my-name" maxlength="30" autocomplete="given-name" value="${esc(editing.name)}">
+      <div><button class="main dark">Save</button><button type="button" class="quiet" data-do="keep">Cancel</button></div></form>`;
+  return `<section class="hello"><div>${me?.quote ? `<h2>${esc(me.quote)}</h2>` : ''}
+      <button id="edit-me" data-do="edit" ${me?.quote ? 'aria-label="Edit your quote"' : ''}>${PENCIL}${me?.quote ? 'Edit' : 'Add a quote'}</button></div>
+    <p>${esc(greeting())}</p></section>`;
+}
+
+// The full page with your quote that opens Notch, then slides away. Tap to skip it.
+function intro() {
+  if (!me?.quote || !signedIn()) return;
+  const page = $('intro'), changed = page.dataset.quote !== me.quote;
+  if (!page.hidden && !changed) return;
+  page.dataset.quote = me.quote;
+  page.className = `c${Math.floor(Date.now() / 864e5) % 6}`; // a new colour each day
+  page.innerHTML = `<h2>${esc(me.quote)}</h2><p>${esc(greeting())}</p>`;
+  page.hidden = false;
+  clearTimeout(introTimer);
+  introTimer = setTimeout(endIntro, 2200 + me.quote.length * 20);
+}
+
+function endIntro() {
+  clearTimeout(introTimer);
+  $('intro').classList.add('leaving');
+  introTimer = setTimeout(() => { $('intro').hidden = true; }, 600);
+}
+
 function todayScreen(now) {
   const cards = activities.map((a) => {
     const s = summary(a, now), part = (n) => `${(n / 7) * 100}%`;
@@ -48,7 +81,7 @@ function todayScreen(now) {
   const first = `<section class="empty"><h2>What do you want to do more often?</h2>
     <p>Add one thing below, or start with one of these.</p>
     <div class="ideas">${['Slept 8 hours', 'Worked out', 'Read a book'].map((t) => `<button data-do="idea" data-name="${t}">${t}</button>`).join('')}</div></section>`;
-  return `<div class="home ${arranging ? 'arranging' : ''}">${activities.length ? `<div class="cards">${cards}</div>` : first}
+  return `<div class="home ${arranging ? 'arranging' : ''}">${activities.length || me?.quote ? hello() : ''}${activities.length ? `<div class="cards">${cards}</div>` : first}
     ${activities.length > 1 ? '<button id="arrange" class="quiet" data-do="arrange">Hold an activity to reorder</button><button id="arranged" class="main dark" data-do="arranged">Done</button>' : ''}
     <form id="add"><label for="new-name" class="hidden">New activity to track</label>
       <input id="new-name" maxlength="28" autocomplete="off" placeholder="Track something new" value="${esc(draft)}">
@@ -119,7 +152,7 @@ function render() {
   if (!activities) return;
   const active = document.activeElement;
   // Never redraw under someone who is typing or mid-tap. Catch up when they finish.
-  if (pressing || drag || active?.matches('#note, #new-name, #rename')) { missed = true; return; }
+  if (pressing || drag || active?.matches('#note, #new-name, #rename, #quote, #my-name')) { missed = true; return; }
   missed = false;
   const now = new Date(), { screen, activity } = route(), focused = active?.id;
   if (screen === 'activity') $('title').innerHTML = renaming === activity.id
@@ -241,6 +274,8 @@ function sendNote() {
 }
 
 const actions = {
+  edit: () => { editing = { quote: '', name: '', ...me }; render(); $('quote').focus(); $('quote').setSelectionRange(999, 999); },
+  keep: () => { editing = null; render(); },
   rename: () => { renaming = route().activity.id; render(); $('rename').focus(); $('rename').select(); },
   arrange: () => { arrange(true); cardsOnScreen()[0].querySelector('.name').focus({ preventScroll: true }); },
   arranged: () => arrange(false),
@@ -281,11 +316,18 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (e.target.id === 'new-title') $('rename').blur(); // leaving the box saves it
+  if (e.target.id === 'me') {
+    const tidy = (text) => text.trim().replace(/\s+/g, ' '), change = { quote: tidy(editing.quote), name: tidy(editing.name) };
+    editing = null;
+    document.activeElement?.blur();
+    store.editMe(change);
+  } else if (e.target.id === 'new-title') $('rename').blur(); // leaving the box saves it
   else if (e.target.id === 'add') add($('new-name').value); else signIn();
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'new-name') draft = e.target.value;
+  if (e.target.id === 'quote') editing.quote = e.target.value;
+  if (e.target.id === 'my-name') editing.name = e.target.value;
   if (e.target.id === 'email') email = e.target.value;
   if (e.target.id === 'note') {
     unsentNote = { id: route().activity.id, text: e.target.value };
@@ -309,8 +351,9 @@ document.addEventListener('pointerdown', () => { clearTimeout(lifted); pressing 
 for (const end of ['pointerup', 'pointercancel']) {
   document.addEventListener(end, () => { lifted = setTimeout(() => { pressing = false; if (missed) render(); }, 100); });
 }
-addEventListener('hashchange', () => { sendNote(); putDown(false); arranging = copied = askDelete = false; document.activeElement?.blur(); render(); scrollTo(0, 0); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return sendNote();
+addEventListener('hashchange', () => { sendNote(); putDown(false); editing = null; arranging = copied = askDelete = false; document.activeElement?.blur(); render(); scrollTo(0, 0); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { leftAt = Date.now(); return sendNote(); }
+  if (Date.now() - leftAt > 30 * 60000 && !visiting && !editing) intro(); // back after a while counts as opening it
   render(); // a new day may have started
   store?.refresh(); // and you may have ticked something on your other device
 });
@@ -328,15 +371,22 @@ async function signIn() {
 
 function signedOut() {
   putDown(false);
-  activities = store = null;
+  activities = store = me = editing = null;
+  clearTimeout(introTimer);
+  $('intro').hidden = true;
+  introSeen = false;
   arranging = false;
   sentTo = '';
   history.replaceState(null, '', location.pathname);
   render();
 }
 
+$('intro').addEventListener('click', endIntro);
+
 function start() {
-  store = openStore({ onData: (list) => { activities = list; render(); }, onProblem: problem, onSignedOut: signedOut });
+  me = rememberedMe();
+  intro();
+  store = openStore({ onData: (list, mine) => { activities = list; me = mine; if (!introSeen || (!$('intro').hidden && !$('intro').matches('.leaving'))) intro(); introSeen = true; render(); }, onProblem: problem, onSignedOut: signedOut });
   store.refresh().then(() => { if (signedIn() && !activities) $('screen').innerHTML = ''; });
 }
 

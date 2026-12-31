@@ -3,10 +3,25 @@ import { DATABASE_URL, PUBLISHABLE_KEY } from './config.js';
 import { addDays, dateOf, dayIndex, key, mondayOf } from './logic.js';
 
 const SESSION = 'notch-session'; // your sign-in, remembered by this browser
+const ME = 'notch-me'; // your name and quote, kept here too so the quote shows the moment you open Notch
 const session = () => JSON.parse(localStorage.getItem(SESSION) || 'null');
 const remember = (s) => localStorage.setItem(SESSION, JSON.stringify({
   access: s.access_token, refresh: s.refresh_token, ends: Date.now() + s.expires_in * 1000
 }));
+
+const forget = () => { localStorage.removeItem(SESSION); localStorage.removeItem(ME); };
+
+export const rememberedMe = () => JSON.parse(localStorage.getItem(ME) || 'null');
+
+// Your sign-in says who you are. GitHub also passes on your name.
+function whoAmI() {
+  try {
+    const part = session().access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const about = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))));
+    const name = about.user_metadata?.full_name || about.user_metadata?.name || '';
+    return { id: about.sub, name: name.trim().split(/\s+/)[0].slice(0, 30) };
+  } catch { return { name: '' }; }
+}
 
 async function send(method, path, { body, token, prefer } = {}) {
   const headers = { apikey: PUBLISHABLE_KEY, 'Content-Type': 'application/json' };
@@ -45,7 +60,7 @@ export function finishSignIn() {
 
 export function signOut() {
   const s = session();
-  localStorage.removeItem(SESSION);
+  forget();
   if (s) send('POST', '/auth/v1/logout?scope=local', { token: s.access }).catch(() => {});
 }
 
@@ -60,7 +75,7 @@ async function token() {
     try {
       remember(await send('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: s.refresh } }));
     } catch (e) {
-      if (e.status >= 400 && e.status < 500 && e.status !== 429) { localStorage.removeItem(SESSION); e.status = 401; }
+      if (e.status >= 400 && e.status < 500 && e.status !== 429) { forget(); e.status = 401; }
       throw e;
     }
     return session().access;
@@ -89,7 +104,7 @@ function toWeeks(days) {
 // ---- Your activities ----
 
 export function openStore({ onData, onProblem, onSignedOut }) {
-  let list = [], loading = null, sending = null;
+  let list = [], me = null, loading = null, sending = null;
   const queue = new Map(); // changes not saved yet; the same thing twice keeps the last one
   const table = async (method, path, body, prefer) =>
     send(method, `/rest/v1/${path}`, { body, prefer, token: await token() });
@@ -101,24 +116,31 @@ export function openStore({ onData, onProblem, onSignedOut }) {
   async function read() {
     // Only the last eight weeks, however long you've used Notch.
     const from = key(addDays(mondayOf(new Date()), -49));
-    const rows = await table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`);
-    return rows.map(({ ticks, started, ...a }) => ({ ...a, since: key(mondayOf(dateOf(started))), weeks: toWeeks(ticks.map((t) => t.day)) }));
+    const [rows, [mine]] = await Promise.all([table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`), table('GET', 'profiles?select=name,quote')]);
+    const found = rows.map(({ ticks, started, ...a }) => ({ ...a, since: key(mondayOf(dateOf(started))), weeks: toWeeks(ticks.map((t) => t.day)) }));
+    return { found, mine: { name: mine?.name || whoAmI().name, quote: mine?.quote || '' } };
   }
 
   function refresh() {
-    loading ||= read().then((found) => {
+    loading ||= read().then(({ found, mine }) => {
       if (queue.size) return; // you tapped something meanwhile, so the screen is newer
       list = found;
       onProblem('');
-      onData(list);
+      setMe(mine);
+      onData(list, me);
     }).catch((e) => fail(e, 'Notch couldn’t load your activities. Check your connection and open it again.'))
       .finally(() => { loading = null; });
     return loading;
   }
 
+  function setMe(mine) {
+    me = mine;
+    if (signedIn()) localStorage.setItem(ME, JSON.stringify(me));
+  }
+
   function save(what, job) {
     queue.set(what, job);
-    onData(list);
+    onData(list, me);
     sending ||= sendAll().finally(() => { sending = null; });
     return sending;
   }
@@ -155,6 +177,10 @@ export function openStore({ onData, onProblem, onSignedOut }) {
         ? table('POST', 'ticks', { activity_id: a.id, day }, 'resolution=ignore-duplicates')
         : table('DELETE', `ticks?activity_id=eq.${a.id}&day=eq.${day}`)));
     },
+    editMe(change) {
+      setMe({ ...me, ...change });
+      save('me', () => table('POST', 'profiles', { user_id: whoAmI().id, ...change }, 'resolution=merge-duplicates'));
+    },
     // Moving one activity saves one number: halfway between its new neighbours.
     move(a, to) {
       list = list.filter((x) => x !== a);
@@ -180,7 +206,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
         await sending;
         await table('DELETE', `activities?id=eq.${a.id}`); // its ticks go with it
         list = list.filter((x) => x.id !== a.id);
-        onData(list);
+        onData(list, me);
         return true;
       } catch (e) { fail(e, 'That activity wasn’t deleted. Check your connection and try again.'); return false; }
     }

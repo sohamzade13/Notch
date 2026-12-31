@@ -1,5 +1,5 @@
 -- Notch's database. Paste all of this into Supabase's SQL Editor and click Run.
--- It makes two tables, and the rules that keep each person's rows private.
+-- It makes three tables, and the rules that keep each person's rows private.
 
 -- One row per thing you track.
 create table public.activities (
@@ -26,6 +26,13 @@ create table public.ticks (
   foreign key (activity_id, user_id) references public.activities (id, user_id) on delete cascade
 );
 
+-- One row per person: what Notch calls you, and the quote you see when you open it.
+create table public.profiles (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  name text not null default '' check (char_length(name) <= 30),
+  quote text not null default '' check (char_length(quote) <= 100)
+);
+
 -- Indexes: the database goes straight to your rows, however many people use Notch.
 create index activities_by_person on public.activities (user_id);
 create index ticks_by_person on public.ticks (user_id, day);
@@ -33,15 +40,20 @@ create index ticks_by_person on public.ticks (user_id, day);
 -- Privacy: signed-in people can reach the tables, but only their own rows.
 alter table public.activities enable row level security;
 alter table public.ticks enable row level security;
+alter table public.profiles enable row level security;
 
 create policy "Only your own activities" on public.activities for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy "Only your own ticks" on public.ticks for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
-revoke all on public.activities, public.ticks from anon, authenticated;
+create policy "Only your own profile" on public.profiles for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on public.activities, public.ticks, public.profiles from anon, authenticated;
 grant select, insert, update, delete on public.activities to authenticated;
 grant select, insert, delete on public.ticks to authenticated;
+grant select, insert, update on public.profiles to authenticated;
 
 -- What a share link shows: one activity's current week, and nothing else.
 create function public.shared_week(share uuid, monday date) returns json

@@ -44,6 +44,29 @@ main { overflow-x: clip; flex: 1 0 auto; display: flex; flex-direction: column; 
 .day.later i { background: #fff; border: 2px dashed #c9ced8; }
 .day.on i { background: var(--main); color: var(--on); border: 0; }
 
+/* Your quote: the page that opens Notch, then the top of Today */
+#intro { position: fixed; inset: 0; z-index: 10; padding: 32px; display: flex; flex-direction: column; justify-content: center; gap: 24px; background: var(--main); color: var(--on); touch-action: none; cursor: pointer; animation: arrive .4s; transition: translate .55s cubic-bezier(.7, 0, .3, 1); }
+#intro[hidden] { display: none; }
+#intro.leaving { translate: 0 -100%; }
+#intro > * { width: 100%; max-width: 900px; margin: 0 auto; animation: rise .7s .15s backwards cubic-bezier(.2, .8, .3, 1); }
+#intro h2 { font-size: clamp(42px, 9vw, 92px); font-weight: 900; line-height: 1; text-wrap: balance; overflow-wrap: anywhere; }
+#intro p { font-size: 20px; font-weight: 700; animation-delay: .45s; }
+@keyframes arrive { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 40px; } }
+.hello { padding: 20px 20px 18px; border-bottom: 8px solid #eef1f5; }
+.hello div { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hello h2 { font-size: 30px; font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; }
+.hello p { margin-top: 6px; color: #5b6170; }
+#edit-me { flex: none; max-width: 100%; min-height: 44px; margin: -6px 0; padding: 0 4px; border: 0; background: none; display: flex; align-items: center; gap: 6px; color: #5b6170; text-align: left; }
+#edit-me svg { flex: none; width: 18px; height: 18px; stroke-width: 2.4; }
+#me label { display: block; font-weight: 700; }
+#me textarea, #me input { display: block; width: 100%; margin: 6px 0 16px; padding: 10px 16px; border: 2px solid #8a91a0; border-radius: 16px; background: #fff; }
+#me textarea { font-size: 24px; font-weight: 700; line-height: 1.2; resize: none; field-sizing: content; min-height: 80px; }
+#me textarea::placeholder { color: #5b6170; opacity: 1; }
+#me div { align-items: center; justify-content: flex-start; }
+#me .main { width: 140px; height: 52px; }
+#me .quiet { margin: 0; }
+
 /* Today */
 .card { padding: 10px 20px 22px; display: flex; flex-direction: column; gap: 12px; border-bottom: 8px solid #eef1f5; }
 .name { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -129,6 +152,11 @@ main { overflow-x: clip; flex: 1 0 auto; display: flex; flex-direction: column; 
 /* Laptop */
 @media (min-width: 760px) {
   .home { width: 100%; max-width: 1160px; margin: 0 auto; padding: 32px; }
+  .hello { padding: 0 0 28px; border: 0; }
+  .hello div { justify-content: flex-start; gap: 20px; }
+  .hello h2 { font-size: 40px; }
+  #edit-me { margin: 0; }
+  #me { max-width: 560px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
   .card .main { margin-top: auto; }
   .card { padding: 16px 24px 28px; border: 2px solid #e3e7ed; border-radius: 24px; }
