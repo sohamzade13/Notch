@@ -35,7 +35,8 @@ function dayRow(s, tappable) {
 }
 
 const colorOfTheDay = () => `c${dayNumber(new Date()) % 6}`; // for the opening page and the top of Today
-const greeting = () => (me?.name ? `Hi ${me.name}, here is your week` : 'Here is your week');
+const quote = () => me?.quote || 'Welcome to Notch'; // until you write your own
+const greeting = () => (me?.name ? `Hi ${me.name}, here is your week` : 'Hello, beautiful unnamed person. Here is your week');
 
 // Your quote and greeting at the top of Today, or the form that changes them.
 function hello() {
@@ -43,22 +44,22 @@ function hello() {
       <textarea id="quote" rows="2" maxlength="100" placeholder="I am a CEO in training">${esc(editing.quote)}</textarea>
       <label for="my-name">Your name</label><input id="my-name" maxlength="30" autocomplete="given-name" value="${esc(editing.name)}">
       <div><button class="main dark">Save</button><button type="button" class="quiet" data-do="keep">Cancel</button></div></form>`;
-  return `<section class="hello ${colorOfTheDay()}"><div>${me?.quote ? `<h2>${esc(me.quote)}</h2>` : ''}
-      <button id="edit-me" data-do="edit" ${me?.quote ? 'aria-label="Edit your quote"' : ''}>${PENCIL}${me?.quote ? 'Edit' : 'Add a quote'}</button></div>
+  return `<section class="hello ${colorOfTheDay()}"><div><h2>${esc(quote())}</h2>
+      <button id="edit-me" data-do="edit" aria-label="Edit your quote and name">${PENCIL}Edit</button></div>
     <p>${esc(greeting())}</p></section>`;
 }
 
 // The full page with your quote that opens Notch, then slides away. Tap to skip it.
 function intro() {
-  if (!me?.quote || !signedIn()) return;
-  const page = $('intro'), changed = page.dataset.quote !== me.quote;
+  if (!me || me.fresh || !signedIn()) return;
+  const page = $('intro'), changed = page.dataset.quote !== quote();
   if (!page.hidden && !changed) return;
-  page.dataset.quote = me.quote;
+  page.dataset.quote = quote();
   page.className = `page ${colorOfTheDay()}`;
-  page.innerHTML = `<h2>${esc(me.quote)}</h2><p>${esc(greeting())}</p>`;
+  page.innerHTML = `<h2>${esc(quote())}</h2><p>${esc(greeting())}</p>`;
   page.hidden = false;
   clearTimeout(introTimer);
-  introTimer = setTimeout(endIntro, 2200 + me.quote.length * 20);
+  introTimer = setTimeout(endIntro, 2200 + quote().length * 20);
 }
 
 function endIntro() {
@@ -117,7 +118,7 @@ function todayScreen(now) {
   const first = `<section class="empty"><h2>What do you want to do more often?</h2>
     <p>Add one thing below, or start with one of these.</p>
     <div class="ideas">${['Slept 8 hours', 'Worked out', 'Read a book'].map((t) => `<button data-do="idea" data-name="${t}">${t}</button>`).join('')}</div></section>`;
-  return `<div class="home ${arranging ? 'arranging' : ''}">${activities.length || me?.quote ? hello() : ''}${activities.length ? `<div class="cards">${cards}</div>` : first}
+  return `<div class="home ${arranging ? 'arranging' : ''}">${hello()}${activities.length ? `<div class="cards">${cards}</div>` : first}
     ${activities.length > 1 ? '<button id="arrange" class="quiet" data-do="arrange">Hold an activity to reorder</button><button id="arranged" class="main dark" data-do="arranged">Done</button>' : ''}
     <form id="add"><label for="new-name" class="hidden">New activity to track</label>
       <input id="new-name" maxlength="28" autocomplete="off" placeholder="Track something new" value="${esc(draft)}">
