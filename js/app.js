@@ -149,7 +149,7 @@ async function add(name) {
   render();
 }
 
-// ---- Reordering: hold a card until the cards shrink and jiggle, then drag ----
+// ---- Reordering: hold a card until they all jiggle, then drag ----
 
 const cardsOnScreen = () => [...document.querySelectorAll('.card')];
 
@@ -172,7 +172,7 @@ function pickUp(card, x, y, pointer) {
 function follow() {
   if (!drag) return;
   const { card, cards, slots, from } = drag, edge = 90;
-  if (Math.abs(drag.y - drag.startY) > 10) scrollBy(0, drag.y < edge ? -8 : drag.y > innerHeight - edge ? 8 : 0);
+  if (Math.abs(drag.y - drag.startY) > 10) scrollBy(0, drag.y < edge ? -12 : drag.y > innerHeight - edge ? 12 : 0);
   const box = card.parentElement.getBoundingClientRect();
   const x = drag.x - box.left - drag.gripX, y = drag.y - box.top - drag.gripY;
   const far = slots.map((s) => Math.hypot(s.x - x, s.y - y));
@@ -201,16 +201,14 @@ function putDown(keep) {
 document.addEventListener('pointerdown', (e) => {
   const card = e.target.closest('.card');
   if (!card || drag || !e.isPrimary || e.button || activities.length < 2) return;
-  if (arranging) return pickUp(card, e.clientX, e.clientY, e.pointerId);
+  if (arranging && e.pointerType === 'mouse') return pickUp(card, e.clientX, e.clientY, e.pointerId);
   held = { x: e.clientX, y: e.clientY };
   hold = setTimeout(() => {
     document.activeElement?.blur();
     navigator.vibrate?.(15);
     arrange(true);
-    const now = card.getBoundingClientRect();
-    scrollBy(0, now.top + now.height / 2 - e.clientY); // keep the shrunken card near the finger
     pickUp(card, held.x, held.y, e.pointerId);
-  }, 450);
+  }, arranging ? 150 : 450); // once they jiggle, a short hold picks up another and a quick swipe scrolls
 });
 document.addEventListener('pointermove', (e) => {
   if (drag?.pointer === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; }
