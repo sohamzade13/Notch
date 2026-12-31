@@ -1,5 +1,5 @@
 -- Notch's database. Paste all of this into Supabase's SQL Editor and click Run.
--- It makes three tables, and the rules that keep each person's rows private.
+-- It makes five tables, and the rules that keep each person's rows private.
 
 -- One row per thing you track.
 create table public.activities (
@@ -33,14 +33,42 @@ create table public.profiles (
   quote text not null default '' check (char_length(quote) <= 100)
 );
 
+-- One row per to-do list.
+create table public.lists (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 40),
+  color smallint not null default 0 check (color between 0 and 5),
+  place double precision not null default extract(epoch from now()),
+  finished_at timestamptz,                     -- empty until the last mini item is ticked
+  created_at timestamptz not null default now(),
+  unique (id, user_id)
+);
+
+-- One row per mini item on a list.
+create table public.items (
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null,
+  user_id uuid not null default auth.uid(),
+  name text not null check (char_length(name) between 1 and 80),
+  place double precision not null default extract(epoch from now()),
+  done_at timestamptz,                         -- empty until you tick it
+  created_at timestamptz not null default now(),
+  foreign key (list_id, user_id) references public.lists (id, user_id) on delete cascade
+);
+
 -- Indexes: the database goes straight to your rows, however many people use Notch.
 create index activities_by_person on public.activities (user_id);
 create index ticks_by_person on public.ticks (user_id, day);
+create index lists_by_person on public.lists (user_id, finished_at);
+create index items_by_list on public.items (list_id, user_id);
 
 -- Privacy: signed-in people can reach the tables, but only their own rows.
 alter table public.activities enable row level security;
 alter table public.ticks enable row level security;
 alter table public.profiles enable row level security;
+alter table public.lists enable row level security;
+alter table public.items enable row level security;
 
 create policy "Only your own activities" on public.activities for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
@@ -49,11 +77,16 @@ create policy "Only your own ticks" on public.ticks for all to authenticated
 
 create policy "Only your own profile" on public.profiles for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "Only your own lists" on public.lists for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "Only your own items" on public.items for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
-revoke all on public.activities, public.ticks, public.profiles from anon, authenticated;
+revoke all on public.activities, public.ticks, public.profiles, public.lists, public.items from anon, authenticated;
 grant select, insert, update, delete on public.activities to authenticated;
 grant select, insert, delete on public.ticks to authenticated;
 grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.lists, public.items to authenticated;
 
 -- What a share link shows: one activity's current week, and nothing else.
 create function public.shared_week(share uuid, monday date) returns json

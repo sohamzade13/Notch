@@ -1,6 +1,7 @@
-// The screens: Today, one activity, Share my week, and signing in.
+// The screens: Today, one activity, Share my week, and signing in. The To-dos tab is in todos.js.
 import { DAYS, addDays, count, dayIndex, dayNumber, days, has, key, mondayOf, summary } from './logic.js';
-import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js';
+import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js?v=2'; // the number makes browsers fetch the new file
+import { forgetTodos, saveOpenEdit, setTodos, showTodos, startTodos, todosBusy } from './todos.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -68,16 +69,16 @@ function endIntro() {
   introTimer = setTimeout(() => { $('intro').hidden = true; }, 600);
 }
 
-// The reward for hitting a target: the grey flame shakes, then bursts into fire. Tap to close it.
-function celebrate(a) {
+// The reward for hitting a target or finishing a list: a grey flame or tick shakes, then bursts into colour. Tap to close it.
+function celebrate(color, symbol, heading, text) {
   const page = $('reward');
   const bits = Array.from({ length: 48 }, (_, i) => {
     const angle = i * 2.4, reach = 12 + (i * 37) % 48; // spread evenly all the way round
     return `<i class="c${i % 6}" style="--x:${(Math.cos(angle) * reach).toFixed(1)}vmax;--y:${(Math.sin(angle) * reach).toFixed(1)}vmax;--turn:${i * 97 % 720}deg"></i>`;
   }).join('');
-  page.className = `page c${a.color}`;
-  page.innerHTML = `<div class="unlock"><b></b>${bits}<svg class="flame" viewBox="0 0 24 28" aria-hidden="true">${FLAME}</svg></div>
-    <h2>Well done!</h2><p>You hit your target for ${esc(a.name)}: ${days(a.target)} this week.</p>`;
+  page.className = `page c${color}`;
+  page.innerHTML = `<div class="unlock"><b></b>${bits}${symbol}</div>
+    <h2>${heading}</h2><p>${text}</p>`;
   page.hidden = false;
   navigator.vibrate?.([40, 60, 40, 60, 40, 400, 120]);
   clearTimeout(rewardTimer);
@@ -180,6 +181,7 @@ function signInScreen() {
 
 function render() {
   if (visiting) return;
+  $('tabs').hidden = true;
   if (!signedIn()) {
     $('title').textContent = 'Notch';
     $('back').innerHTML = '';
@@ -194,6 +196,11 @@ function render() {
     $('screen').innerHTML = welcomeScreen();
     return;
   }
+  const onTodos = location.hash === '#todos';
+  $('tabs').hidden = !onTodos && route().screen !== 'today';
+  $(onTodos ? 'tab-streaks' : 'tab-todos').removeAttribute('aria-current');
+  $(onTodos ? 'tab-todos' : 'tab-streaks').setAttribute('aria-current', 'page');
+  if (onTodos) { $('title').textContent = 'Notch'; $('back').innerHTML = ''; if (todosBusy()) missed = true; else { missed = false; showTodos(); } return; }
   const active = document.activeElement;
   // Never redraw under someone who is typing or mid-tap. Catch up when they finish.
   if (pressing || drag || active?.matches('#note, #new-name, #rename, #quote, #my-name')) { missed = true; return; }
@@ -212,7 +219,8 @@ function render() {
 function toggle(activity, day) {
   const monday = mondayOf(new Date()), done = !has(activity.weeks[key(monday)] || 0, day);
   store.tick(activity, addDays(monday, day), done);
-  if (done && count(activity.weeks[key(monday)]) === activity.target) celebrate(activity);
+  if (done && count(activity.weeks[key(monday)]) === activity.target) celebrate(activity.color,
+    `<svg class="flame" viewBox="0 0 24 28" aria-hidden="true">${FLAME}</svg>`, 'Well done!', `You hit your target for ${esc(activity.name)}: ${days(activity.target)} this week.`);
 }
 
 async function add(name) {
@@ -399,7 +407,7 @@ document.addEventListener('pointerdown', () => { clearTimeout(lifted); pressing 
 for (const end of ['pointerup', 'pointercancel']) {
   document.addEventListener(end, () => { lifted = setTimeout(() => { pressing = false; if (missed) render(); }, 100); });
 }
-addEventListener('hashchange', () => { sendNote(); putDown(false); editing = null; arranging = copied = askDelete = false; document.activeElement?.blur(); render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { sendNote(); saveOpenEdit(); putDown(false); editing = null; arranging = copied = askDelete = false; document.activeElement?.blur(); render(); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { leftAt = Date.now(); return sendNote(); }
   if (Date.now() - leftAt > 30 * 60000 && !visiting && !editing) intro(); // back after a while counts as opening it
   render(); // a new day may have started
@@ -420,6 +428,7 @@ async function signIn() {
 function signedOut() {
   putDown(false);
   activities = store = me = editing = null;
+  forgetTodos();
   clearTimeout(introTimer);
   $('intro').hidden = $('reward').hidden = true;
   introSeen = false;
@@ -429,13 +438,14 @@ function signedOut() {
   render();
 }
 
+startTodos(celebrate);
 $('intro').addEventListener('click', endIntro);
 $('reward').addEventListener('click', endReward);
 
 function start() {
   me = rememberedMe();
   intro();
-  store = openStore({ onData: (list, mine) => { activities = list; me = mine; if (!introSeen || (!$('intro').hidden && !$('intro').matches('.leaving'))) intro(); introSeen = true; render(); }, onProblem: problem, onSignedOut: signedOut });
+  store = openStore({ onData: (list, mine, lists) => { activities = list; me = mine; setTodos(lists, store); if (!introSeen || (!$('intro').hidden && !$('intro').matches('.leaving'))) intro(); introSeen = true; render(); }, onProblem: problem, onSignedOut: signedOut });
   store.refresh().then(() => { if (signedIn() && !activities) $('screen').innerHTML = ''; });
 }
 

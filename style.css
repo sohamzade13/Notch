@@ -202,3 +202,94 @@ main { overflow-x: clip; flex: 1 0 auto; display: flex; flex-direction: column; 
   .col + .col { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---- New: the two tabs ---- */
+#tabs { position: fixed; z-index: 5; inset: auto 0 0; height: 68px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 12px; background: #fff; border-top: 2px solid #e3e7ed; }
+#tabs[hidden], body:has(.arranging) #tabs { display: none; }
+#tabs a { display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 16px; color: #5b6170; font-size: 18px; font-weight: 700; }
+#tabs a[aria-current] { background: #20242e; color: #fff; }
+#tabs svg { stroke-width: 2.6; }
+body:has(#tabs:not([hidden])) main { padding-bottom: 68px; }
+
+/* ---- New: To-dos ---- */
+/* Moving: the one you hold lifts up and its neighbours jiggle. */
+.items { position: relative; }
+.lists input { -webkit-user-select: auto; user-select: auto; }
+.moving > .row, .moving > .list { background: #fff; animation: jiggle .16s infinite alternate ease-in-out; }
+.moving > :nth-child(even) { animation-direction: alternate-reverse; }
+.moving > .lifted { position: relative; z-index: 3; animation: none; border-radius: 16px; box-shadow: 0 10px 26px #20242e4d; cursor: grabbing; }
+.cards.moving { align-content: start; }
+.cards.moving .meter, .cards.moving .items, .cards.moving .mini, .cards.moving .message, .cards.moving .pencil { display: none; }
+.cards.moving .list { padding-top: 12px; padding-bottom: 14px; gap: 0; }
+.cards.moving .big { font-size: 19px; font-weight: 500; color: #5b6170; }
+.moving > .list.lifted { border-radius: 24px; }
+.hint { padding: 16px 20px 20px; color: #5b6170; text-align: center; }
+.list .quiet, .finished .quiet { margin: 0; padding: 0 4px; }
+.badge { width: 40px; height: 40px; stroke-width: 4.5; }
+.badge circle { fill: var(--main); stroke: none; }
+.badge path { stroke: var(--on); }
+.list .meter { margin-right: 14px; }
+.list .fill { min-width: 0; transition: width .45s cubic-bezier(.2, .8, .3, 1); }
+.meter .badge { position: absolute; right: -14px; top: -7px; }
+.meter .badge circle { fill: #aeb5c2; stroke: #fff; stroke-width: 3; }
+.meter .badge path { stroke: #fff; }
+.items { margin: 0 -8px; }
+.item { width: 100%; min-height: 52px; padding: 7px 8px; border: 0; border-radius: 16px; background: none; display: flex; align-items: center; gap: 14px; text-align: left; font-size: 18px; }
+.item:active { background: var(--tint); }
+.item i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #8a91a0; display: grid; place-items: center; }
+.item i svg { width: 19px; height: 19px; stroke-width: 3.8; opacity: 0; }
+.item.on i { background: var(--main); border-color: var(--main); color: var(--on); animation: bump .4s cubic-bezier(.2, 1.6, .4, 1); }
+.item.on i svg { opacity: 1; }
+.item b { font-weight: 500; overflow-wrap: anywhere; background: linear-gradient(currentColor, currentColor) 0 55% / 0 2px no-repeat; transition: background-size .35s; }
+.item.on b { color: #5b6170; background-size: 100% 2px; }
+@keyframes bump { from { scale: .5; } }
+.mini, .new div { display: flex; gap: 10px; align-items: center; }
+.lists input { flex: 1; width: 100%; height: 48px; padding: 0 14px; border: 2px solid #8a91a0; border-radius: 16px; background: #fff; }
+.lists input::placeholder { color: #5b6170; opacity: 1; }
+.mini button { height: 48px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--tint); font-weight: 700; }
+.new { padding: 22px 20px 26px; }
+.new label { display: block; margin-bottom: 12px; font-size: 22px; font-weight: 700; }
+.new div button { height: 48px; padding: 0 24px; border: 0; border-radius: 16px; box-shadow: 0 4px 0 #000; background: #20242e; color: #fff; font-weight: 700; }
+.row { display: flex; align-items: center; }
+.row .item { flex: 1; }
+.pencil { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; color: #5b6170; }
+.pencil svg { width: 19px; height: 19px; stroke-width: 2.4; }
+.list .name .pencil { margin-right: -8px; }
+.list .name .pencil svg { width: 22px; height: 22px; }
+/* A list always shows its pencil. A mini item opens with a press and hold, or with a pencil where your mouse points. */
+.row > .pencil, .hint .mouse { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .row > .pencil { display: grid; opacity: 0; }
+  .row:hover > .pencil, .pencil:focus-visible, .item:focus-visible + .pencil { opacity: 1; }
+  .row:hover { border-radius: 16px; background: #f4f6f9; }
+  .hint .mouse { display: inline; }
+  .hint .touch { display: none; }
+}
+.fix { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.items .fix { padding-left: 8px; }
+.items .fix .pencil { margin-left: -8px; }
+.fix input { border-color: #20242e; }
+.save { flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: #20242e; color: #fff; font-weight: 700; }
+.done .meter .badge circle { fill: var(--main); }
+.done .meter .badge path { stroke: var(--on); }
+.done .items { margin-bottom: -8px; }
+.done .item:active { background: none; }
+.done .item.on i { animation: none; }
+.finished { padding: 8px 0 24px; }
+.finished > .quiet { margin: 0 16px 8px; }
+#reward .unlock .badge { position: absolute; inset: 0; margin: auto; z-index: 1; width: 170px; height: 170px; animation: shake .9s .25s backwards, burst .6s 1.1s cubic-bezier(.2, 1.6, .4, 1); }
+.unlock .badge circle { fill: var(--on); animation: grey 1.1s step-end; }
+.unlock .badge path { stroke: var(--main); }
+@keyframes grey { from { fill: #aeb5c2; } }
+
+@media (min-width: 760px) {
+  #tabs { position: absolute; inset: 0 auto auto 24px; height: 62px; border: 0; padding: 8px 0; background: none; }
+  #tabs a { padding: 0 16px; font-size: 17px; }
+  body:has(#tabs:not([hidden])) main { padding-bottom: 0; }
+  .lists .cards { align-items: start; }
+  .new { padding: 24px; border: 2px dashed #c9ced8; border-radius: 24px; }
+  .hint { padding: 24px 0 0; text-align: left; }
+  .finished { padding: 24px 0; }
+  .finished > .quiet { margin: 0 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

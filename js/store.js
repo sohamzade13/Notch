@@ -104,7 +104,7 @@ function toWeeks(days) {
 // ---- Your activities ----
 
 export function openStore({ onData, onProblem, onSignedOut }) {
-  let list = [], me = null, loading = null, sending = null;
+  let list = [], lists = [], me = null, loading = null, sending = null;
   const queue = new Map(); // changes not saved yet; the same thing twice keeps the last one
   const table = async (method, path, body, prefer) =>
     send(method, `/rest/v1/${path}`, { body, prefer, token: await token() });
@@ -116,18 +116,25 @@ export function openStore({ onData, onProblem, onSignedOut }) {
   async function read() {
     // Only the last eight weeks, however long you've used Notch.
     const from = key(addDays(mondayOf(new Date()), -49));
-    const [rows, [mine]] = await Promise.all([table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`), table('GET', 'profiles?select=name,quote')]);
+    const todos = 'lists?select=id,name,color,place,finished_at,items(id,name,place,done_at)&finished_at=';
+    const [rows, [mine], open, finished] = await Promise.all([
+      table('GET', `activities?select=*,ticks(day)&ticks.day=gte.${from}&order=place,created_at`),
+      table('GET', 'profiles?select=name,quote'),
+      table('GET', `${todos}is.null`),
+      table('GET', `${todos}not.is.null&order=finished_at.desc&limit=50`) // only the latest, however many you've finished
+    ]);
     const found = rows.map(({ ticks, started, ...a }) => ({ ...a, since: key(mondayOf(dateOf(started))), weeks: toWeeks(ticks.map((t) => t.day)) }));
-    return { found, mine: { name: mine?.name || whoAmI().name, quote: mine?.quote || '', fresh: !mine } }; // fresh: hasn't seen the welcome page yet
+    return { found, todos: [...open, ...finished], mine: { name: mine?.name || whoAmI().name, quote: mine?.quote || '', fresh: !mine } }; // fresh: hasn't seen the welcome page yet
   }
 
   function refresh() {
-    loading ||= read().then(({ found, mine }) => {
+    loading ||= read().then(({ found, todos, mine }) => {
       if (queue.size) return; // you tapped something meanwhile, so the screen is newer
       list = found;
+      lists = todos;
       onProblem('');
       setMe(mine);
-      onData(list, me);
+      show();
     }).catch((e) => fail(e, 'Notch couldn’t load your activities. Check your connection and open it again.'))
       .finally(() => { loading = null; });
     return loading;
@@ -138,9 +145,11 @@ export function openStore({ onData, onProblem, onSignedOut }) {
     if (signedIn()) localStorage.setItem(ME, JSON.stringify(me));
   }
 
-  function save(what, job) {
+  const show = () => onData(list, me, lists);
+
+  function save(what, job, quiet) { // quiet: the screen already shows it
     queue.set(what, job);
-    onData(list, me);
+    if (!quiet) show();
     sending ||= sendAll().finally(() => { sending = null; });
     return sending;
   }
@@ -166,7 +175,45 @@ export function openStore({ onData, onProblem, onSignedOut }) {
     return save(`${Object.keys(change)} ${a.id}`, () => table('PATCH', `activities?id=eq.${a.id}`, change));
   };
 
+  // Moving one thing saves one number: halfway between its new neighbours.
+  function settle(all, to, change) {
+    const above = all[to - 1]?.place ?? -Infinity, below = all[to + 1]?.place ?? Infinity;
+    const place = to === 0 ? below - 1 : to === all.length - 1 ? above + 1 : (above + below) / 2;
+    if (place > above && place < below) change(all[to], { place });
+    else all.forEach((x, i) => change(x, { place: i })); // no room left between them, so number them afresh
+  }
+
+  // To-dos. Every change shows at once and saves behind it, like the ticks.
+  const editList = (l, change) => { Object.assign(l, change); save(`${Object.keys(change)} ${l.id}`, () => table('PATCH', `lists?id=eq.${l.id}`, change), true); };
+  const editItem = (i, change) => { Object.assign(i, change); save(`${Object.keys(change)} ${i.id}`, () => table('PATCH', `items?id=eq.${i.id}`, change), true); };
+  const last = (all) => Math.max(Date.now() / 1000, ...all.map((x) => x.place + 1)); // new things go to the end
+
   return {
+    editList, editItem,
+    moveList: (all, to) => settle(all, to, editList),
+    moveItem: (all, to) => settle(all, to, editItem),
+    addList(name) {
+      const used = [0, 0, 0, 0, 0, 0];
+      for (const l of lists) if (!l.finished_at) used[l.color]++;
+      const l = { id: crypto.randomUUID(), name, color: used.indexOf(Math.min(...used)), place: last(lists), finished_at: null };
+      lists.push({ ...l, items: [] });
+      save(`add ${l.id}`, () => table('POST', 'lists', l), true);
+      return l.id;
+    },
+    addItem(list, name) {
+      const i = { id: crypto.randomUUID(), name, place: last(list.items), done_at: null };
+      list.items.push(i);
+      const row = { id: i.id, list_id: list.id, name, place: i.place };
+      save(`add ${i.id}`, () => table('POST', 'items', row), true);
+    },
+    removeList(l) {
+      lists.splice(lists.indexOf(l), 1);
+      save(`remove ${l.id}`, () => table('DELETE', `lists?id=eq.${l.id}`), true); // its mini items go with it
+    },
+    removeItem(list, i) {
+      list.items.splice(list.items.indexOf(i), 1);
+      save(`remove ${i.id}`, () => table('DELETE', `items?id=eq.${i.id}`), true);
+    },
     refresh() { if (!queue.size) return refresh(); },
     settled: () => sending,
     edit,
@@ -181,14 +228,10 @@ export function openStore({ onData, onProblem, onSignedOut }) {
       setMe({ ...me, ...change, fresh: false });
       save('me', () => table('POST', 'profiles', { user_id: whoAmI().id, ...change }, 'resolution=merge-duplicates'));
     },
-    // Moving one activity saves one number: halfway between its new neighbours.
     move(a, to) {
       list = list.filter((x) => x !== a);
       list.splice(to, 0, a);
-      const above = list[to - 1]?.place ?? -Infinity, below = list[to + 1]?.place ?? Infinity;
-      const place = to === 0 ? below - 1 : to === list.length - 1 ? above + 1 : (above + below) / 2;
-      if (place > above && place < below) edit(a, { place });
-      else list.forEach((x, i) => edit(x, { place: i })); // no room left between them, so number them afresh
+      settle(list, to, edit);
     },
     async add(name) {
       const used = [0, 0, 0, 0, 0, 0]; // six colours: pick the one you've used least
@@ -206,7 +249,7 @@ export function openStore({ onData, onProblem, onSignedOut }) {
         await sending;
         await table('DELETE', `activities?id=eq.${a.id}`); // its ticks go with it
         list = list.filter((x) => x.id !== a.id);
-        onData(list, me);
+        show();
         return true;
       } catch (e) { fail(e, 'That activity wasn’t deleted. Check your connection and try again.'); return false; }
     }
