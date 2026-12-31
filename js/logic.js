@@ -13,6 +13,8 @@ export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sa
 export const dayIndex = (d) => (d.getDay() + 6) % 7; // Monday = 0
 export const mondayOf = (d) => addDays(d, -dayIndex(d));
 
+export const dayNumber = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); // goes up by one at midnight
+
 export const has = (week, i) => ((week >> i) & 1) === 1;
 export const count = (week) => { let n = 0; for (let i = 0; i < 7; i++) if (has(week, i)) n++; return n; };
 export const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;

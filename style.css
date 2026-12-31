@@ -53,11 +53,11 @@ main { overflow-x: clip; flex: 1 0 auto; display: flex; flex-direction: column; 
 #intro p { font-size: 20px; font-weight: 700; animation-delay: .45s; }
 @keyframes arrive { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; translate: 0 40px; } }
-.hello { padding: 20px 20px 18px; border-bottom: 8px solid #eef1f5; }
+.hello { padding: 22px 20px 20px; background: var(--tint); }
 .hello div { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .hello h2 { font-size: 30px; font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; }
-.hello p { margin-top: 6px; color: #5b6170; }
-#edit-me { flex: none; max-width: 100%; min-height: 44px; margin: -6px 0; padding: 0 4px; border: 0; background: none; display: flex; align-items: center; gap: 6px; color: #5b6170; text-align: left; }
+.hello p { margin-top: 6px; }
+#edit-me { flex: none; max-width: 100%; min-height: 44px; margin: -6px 0; padding: 0 4px; border: 0; background: none; display: flex; align-items: center; gap: 6px; text-align: left; }
 #edit-me svg { flex: none; width: 18px; height: 18px; stroke-width: 2.4; }
 #me label { display: block; font-weight: 700; }
 #me textarea, #me input { display: block; width: 100%; margin: 6px 0 16px; padding: 10px 16px; border: 2px solid #8a91a0; border-radius: 16px; background: #fff; }
@@ -75,8 +75,14 @@ main { overflow-x: clip; flex: 1 0 auto; display: flex; flex-direction: column; 
 .name svg { width: 18px; height: 18px; }
 .big { font-size: 34px; font-weight: 900; line-height: 1.05; }
 .message { margin-top: 4px; font-size: 18px; font-weight: 700; }
-.meter { position: relative; height: 26px; border-radius: 13px; overflow: hidden; background: #eef1f5; }
+.meter { position: relative; height: 26px; margin: 4px 0; border-radius: 13px; background: #eef1f5; }
 .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 13px; transition: width .3s; }
+/* The flame sits at your target. It's grey until you get there, then it lights up. */
+.flame { position: absolute; top: -8px; width: 34px; height: 40px; translate: -34px 0; stroke-width: 0; }
+.flame path:first-child { fill: #aeb5c2; stroke: #fff; stroke-width: 2.5; paint-order: stroke; }
+.flame path:last-child { fill: #eef1f5; }
+.flame.lit path:first-child { fill: #ff5a1f; }
+.flame.lit path:last-child { fill: #ffd84d; }
 .goal { background: var(--soft); } .extra { background: var(--lip); } .fill { background: var(--main); }
 
 /* Reordering: hold a card and they all jiggle. */
@@ -152,7 +158,7 @@ main { overflow-x: clip; flex: 1 0 auto; display: flex; flex-direction: column; 
 /* Laptop */
 @media (min-width: 760px) {
   .home { width: 100%; max-width: 1160px; margin: 0 auto; padding: 32px; }
-  .hello { padding: 0 0 28px; border: 0; }
+  .hello { margin-bottom: 24px; padding: 28px 28px 26px; border-radius: 24px; }
   .hello div { justify-content: flex-start; gap: 20px; }
   .hello h2 { font-size: 40px; }
   #edit-me { margin: 0; }

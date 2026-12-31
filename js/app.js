@@ -1,11 +1,12 @@
 // The screens: Today, one activity, Share my week, and signing in.
-import { DAYS, addDays, dayIndex, days, has, key, mondayOf, summary } from './logic.js';
+import { DAYS, addDays, dayIndex, dayNumber, days, has, key, mondayOf, summary } from './logic.js';
 import { emailLink, finishSignIn, githubLink, openStore, rememberedMe, sharedWeek, signOut, signedIn } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const icon = (path) => `<svg viewBox="0 0 22 22" aria-hidden="true"><path d="${path}"/></svg>`;
 const TICK = icon('M5 12l4 4 8-10'), NEXT = icon('M8 4l7 7-7 7'), BACK = icon('M14 4l-7 7 7 7'), PENCIL = icon('M4 18l1-4L15 4l3 3L8 17z');
+const FLAME = '<path d="M12 1c1 5 8 8 8 16a8 8 0 0 1-16 0c0-4 2-6 3-9 1 2 2 3 3 3 1-3 1-6 2-10z"/><path d="M12 14c1 3 4 4 4 7a4 4 0 0 1-8 0c0-3 3-4 4-7z"/>';
 
 const visiting = new URLSearchParams(location.search).get('s');
 let activities = null, store = null, me = null;
@@ -33,15 +34,16 @@ function dayRow(s, tappable) {
   }).join('')}</div>`;
 }
 
+const colorOfTheDay = () => `c${dayNumber(new Date()) % 6}`; // for the opening page and the top of Today
 const greeting = () => (me?.name ? `Hi ${me.name}, here is your week` : 'Here is your week');
 
 // Your quote and greeting at the top of Today, or the form that changes them.
 function hello() {
-  if (editing) return `<form id="me" class="hello"><label for="quote">Your quote</label>
+  if (editing) return `<form id="me" class="hello ${colorOfTheDay()}"><label for="quote">Your quote</label>
       <textarea id="quote" rows="2" maxlength="100" placeholder="I am a CEO in training">${esc(editing.quote)}</textarea>
       <label for="my-name">Your name</label><input id="my-name" maxlength="30" autocomplete="given-name" value="${esc(editing.name)}">
       <div><button class="main dark">Save</button><button type="button" class="quiet" data-do="keep">Cancel</button></div></form>`;
-  return `<section class="hello"><div>${me?.quote ? `<h2>${esc(me.quote)}</h2>` : ''}
+  return `<section class="hello ${colorOfTheDay()}"><div>${me?.quote ? `<h2>${esc(me.quote)}</h2>` : ''}
       <button id="edit-me" data-do="edit" ${me?.quote ? 'aria-label="Edit your quote"' : ''}>${PENCIL}${me?.quote ? 'Edit' : 'Add a quote'}</button></div>
     <p>${esc(greeting())}</p></section>`;
 }
@@ -52,7 +54,7 @@ function intro() {
   const page = $('intro'), changed = page.dataset.quote !== me.quote;
   if (!page.hidden && !changed) return;
   page.dataset.quote = me.quote;
-  page.className = `c${Math.floor(Date.now() / 864e5) % 6}`; // a new colour each day
+  page.className = colorOfTheDay();
   page.innerHTML = `<h2>${esc(me.quote)}</h2><p>${esc(greeting())}</p>`;
   page.hidden = false;
   clearTimeout(introTimer);
@@ -73,6 +75,7 @@ function todayScreen(now) {
       <div><p class="big">${days(s.done)} done</p><p class="message">${s.message}</p></div>
       <div class="meter" role="img" aria-label="${days(s.done)} done, target ${s.target}">
         <i class="goal" style="width:${part(s.target)}"></i><i class="extra" style="width:${part(s.done)}"></i><i class="fill" style="width:${part(Math.min(s.done, s.target))}"></i>
+        <svg class="flame ${s.done >= s.target ? 'lit' : ''}" viewBox="0 0 24 28" style="left:${part(s.target)}" aria-hidden="true">${FLAME}</svg>
       </div>
       ${dayRow(s)}
       <button id="did-${a.id}" class="main ${s.doneToday ? 'undo' : ''}" data-do="today" data-id="${a.id}">${s.doneToday ? 'Done today. Undo?' : 'I did it today'}</button>
